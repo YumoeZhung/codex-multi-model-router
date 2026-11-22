@@ -20,6 +20,10 @@ _adapter_module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_adapter_module)
 ToolSearchAdapter = _adapter_module.ToolSearchAdapter
 
+_catalog_spec = importlib.util.spec_from_file_location("local_model_catalog", Path(__file__).with_name("model_catalog.py"))
+_catalog_module = importlib.util.module_from_spec(_catalog_spec)
+_catalog_spec.loader.exec_module(_catalog_module)
+
 OPENAI_BASE = "https://chatgpt.com/backend-api/codex"
 GLM_BASE = "https://glm.example.invalid/v1"
 GLM_MODEL = "glm-5-3-flash-260828"
@@ -96,34 +100,17 @@ def select_route(model, incoming_headers, settings=None):
 
 def build_catalog(bundled, additions):
     """Merge current GPT entries with exact local provider additions."""
-    models = bundled.get("models") if isinstance(bundled, dict) else None
-    if not isinstance(models, list) or not models:
-        raise ValueError("Bundled Codex catalog is empty or malformed")
-    output = []
-    seen = set()
-    for original in models:
-        if not isinstance(original, dict) or not isinstance(original.get("slug"), str):
-            raise ValueError("Bundled Codex catalog has an invalid model")
-        slug = original["slug"]
-        if not slug or slug in seen:
-            raise ValueError("Bundled Codex catalog has an invalid or duplicate slug")
-        seen.add(slug)
-        model = json.loads(json.dumps(original))
-        if slug.startswith("gpt-"):
-            model["visibility"] = "list"
-        output.append(model)
-    for slug in COMPANY_ROUTES:
-        if slug in seen:
-            raise ValueError("Local provider model conflicts with bundled Codex catalog")
-        model = json.loads(json.dumps(additions[slug]))
-        model["visibility"] = "list"
-        output.append(model)
-        seen.add(slug)
-    return {"models": output}
+    return _catalog_module.merge_catalog(bundled, {slug: additions[slug] for slug in COMPANY_ROUTES})
 
 
-def catalog_payload(server):
-    """Read the installed Codex catalog, falling back to the last good cache."""
+def catalog_payload(server, incoming_headers=None, request_path="/v1/models"):
+    """Prefer official discovery; bundled metadata is an offline bootstrap only."""
+    official = _catalog_module.official_catalog(
+        server.catalog_cache, incoming_headers or {}, request_path,
+        opener=getattr(server, "opener", None),
+    )
+    if official is not None:
+        return build_catalog(official, server.catalog_additions)
     binary = Path(server.catalog_binary).expanduser()
     cache = Path(server.catalog_cache)
     try:
@@ -225,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(403, {"error": "Local router authentication failed"})
                 return
             try:
-                catalog = catalog_payload(self.server)
+                catalog = catalog_payload(self.server, self.headers, self.path)
             except ValueError as exc:
                 self.reply(503, {"error": str(exc)})
                 return

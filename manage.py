@@ -217,7 +217,7 @@ class Manager:
         config_written = False
         service_attempted = False
         try:
-            for name in ("router.py", "tool_search_adapter.py"):
+            for name in ("router.py", "tool_search_adapter.py", "model_catalog.py"):
                 shutil.copy2(SOURCE / name, self.target / name)
             atomic_write(self.target / "router.secret", secret.encode())
             write_json(self.target / "router.local.json", settings)

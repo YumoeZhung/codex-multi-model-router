@@ -83,8 +83,10 @@ class HttpTests(unittest.TestCase):
             server.server_close()
         self.addCleanup(finish)
 
-    def get(self, path, token=True):
-        headers = {} if not token else {"X-Codex-Router-Token": self.server.router_secret}
+    def get(self, path, token=True, extra_headers=None):
+        headers = dict(extra_headers or {})
+        if token:
+            headers["X-Codex-Router-Token"] = self.server.router_secret
         request = urllib.request.Request(f"http://127.0.0.1:{self.server.server_port}{path}", headers=headers)
         with self.opener.open(request, timeout=3) as response:
             return json.load(response)
@@ -179,6 +181,28 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 403)
         error.exception.close()
 
+    def test_authenticated_catalog_uses_official_models_and_preserves_hidden_entries(self):
+        captured = []
+        document = {"models": [{"slug": "gpt-6.2-sol", "visibility": "list"},
+                                {"slug": "gpt-6.2-astra", "visibility": "list"},
+                                {"slug": "gpt-reserve", "visibility": "hide"}]}
+        class Opener:
+            def open(self, request, timeout):
+                captured.append(request)
+                return io.BytesIO(json.dumps(document).encode())
+        self.server.opener = Opener()
+        headers = {"Authorization": "Bearer catalog-fixture", "Cookie": "private-fixture-cookie"}
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.get("/v1/models?client_version=fixture", token=False, extra_headers=headers)
+        error.exception.close()
+        self.assertFalse(captured)
+        result = self.get("/v1/models?client_version=fixture", extra_headers=headers)
+        self.assertEqual(result["models"][:3], document["models"])
+        self.assertEqual([m["slug"] for m in result["models"][3:]], list(router.COMPANY_ROUTES))
+        self.assertEqual(captured[0].full_url, router.OPENAI_BASE + "/models?client_version=fixture")
+        self.assertIsNone(captured[0].get_header("X-codex-router-token"))
+        self.assertIsNone(captured[0].get_header("Cookie"))
+
 
 class CatalogTests(unittest.TestCase):
     def setUp(self):
@@ -223,7 +247,7 @@ class CatalogTests(unittest.TestCase):
         with patch.object(router.subprocess, "run", side_effect=RuntimeError("fixture")):
             second = router.catalog_payload(self.server)
         self.assertEqual(second, first)
-        self.assertEqual(second["models"][0]["visibility"], "list")
+        self.assertEqual(second["models"][0]["visibility"], "hide")
 
     def test_first_refresh_failure_fails_without_fake_catalog(self):
         with patch.object(router.subprocess, "run", side_effect=RuntimeError("fixture")):

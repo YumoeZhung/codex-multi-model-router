@@ -4,7 +4,8 @@
 flowchart TD
     C[Codex 模型菜单 / CLI] --> R[127.0.0.1 本地 Responses 路由]
     R -->|gpt-*，本机登录头| O[ChatGPT Codex 上游]
-    R --> C[当前安装 Codex 的 bundled catalog]
+    R -->|模型目录请求| M[官方在线模型目录]
+    R -->|离线后备| F[账号缓存 / 安装包内置目录]
     R -->|glm-5-3-flash-260828，独立请求头| A[工具发现适配器]
     R -->|deepseek-v4-1-flash-261017，独立请求头| A
     A --> G[用户配置的 GLM 网关]
@@ -21,9 +22,11 @@ GPT 沿用本机请求的账号认证头，移除 hop-by-hop 和本地路由密�
 
 ## 动态模型目录
 
-安装器在 `[model_providers.multi_model_router]` 中设置 `model_catalog_url = "http://127.0.0.1:<port>/v1/models"`。Codex 启动时向本机路由请求完整目录，路由以 `codex debug models --bundled` 读取当前安装版本的 GPT 条目，再追加 GLM 5.3 Flash 与 DeepSeek V4.1 Flash。这样升级 Codex 后不需要重新生成静态菜单，也不会继续使用某个历史版本的 GPT 列表。
+安装器在 `[model_providers.multi_model_router]` 中设置 `model_catalog_url = "http://127.0.0.1:<port>/v1/models"`。Codex 请求目录时，路由将认证头与 `client_version` 发到固定的官方 `/backend-api/codex/models` 地址。只转发 Authorization、ChatGPT-Account-ID、originator、User-Agent，不转发本地 token、Cookie 或任意目标 URL，并拒绝重定向。
 
-路由以 Codex 可执行文件的路径、修改时间和大小作为刷新依据，将最近一次成功合并结果写入安装目录的 `models.json`。临时刷新失败会返回这份缓存；首次安装就无法读取时返回 503。缓存是容错，不是版本同步机制，升级后的菜单与真实推理仍需要验收。模型可见性不等于账号授权，订阅到期或工作区限制会由 GPT 上游拒绝。
+官方目录原样保留模型元数据和隐藏标记，再追加两个外部模型模板。在线缓存写入 `models.official.json`，权限为 0600，有效期 5 分钟；身份键是账号、认证 token 与客户端版本的哈希，不保存原始凭据。服务端新增模型可在后续刷新中出现，无需等待安装包中的列表变化。
+
+在线请求失败时保留匹配身份的最后有效在线缓存。无匹配在线缓存时才回退到 `codex debug models --bundled` 和此前的 `models.json`；请求没有账号认证时也走这一后备路径。在线目录与内置目录分别缓存，避免一次断网把新模型列表覆盖成旧版。全部来源都无法读取时返回 503。目录可见性不等于推理授权，仍需验收实际请求。
 
 跨提供方历史兼容移除不可移植的 reasoning 和 item ID，保留普通消息、工具输入输出与 `call_id`。OpenAI 带 encrypted content 的 reasoning 仅在 GPT 路由保留。该历史处理是源方案已有行为；“GPT 不受工具发现适配影响”指新增适配器分支不改 GPT 请求/流，不代表整个代理逐字节透传所有历史。
 

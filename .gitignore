@@ -9,6 +9,7 @@ __pycache__/
 auth.json
 config.toml
 models_cache.json
+*.official.json
 *.log
 *.jsonl
 work/

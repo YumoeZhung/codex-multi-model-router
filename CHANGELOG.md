@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Prefer the official online model catalog so server-side releases such as GPT-6.2 appear even when the installed bundled catalog is older.
+- Preserve official visibility and metadata; append only the GLM and DeepSeek templates.
+- Forward only required authentication headers to the fixed official endpoint; cache per account, token and client version without storing raw credentials.
+- Retain the last matching online catalog on refresh failure; use bundled discovery only as an offline bootstrap fallback.
+- Add regressions for online refresh, hidden models, credential isolation, cache scoping and installer packaging.
+
 ## 0.4.1 — 2026-10-30
 
 - Update the GLM model ID from `glm-5.3-flash` to `glm-5-3-flash-260828`.

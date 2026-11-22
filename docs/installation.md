@@ -2,13 +2,13 @@
 
 ## 准备配置
 
-1. 原生 Codex 登录，并确认 `codex` 可执行文件存在。安装器优先读取该 Codex 的 bundled catalog；GPT 条目是否真正可调用仍由账号权限和订阅状态决定。
+1. 原生 Codex 登录，并确认 `codex` 可执行文件存在。运行时优先查询官方在线目录；内置目录用于离线后备。GPT 条目是否真正可调用仍由账号权限和订阅状态决定。
 2. 使用 Python 3.11+。运行 `python3 --version` 核对实际版本，后续命令可替换成该解释器的绝对路径。标准库即可运行，不需要 `pip install`。
 3. 将 `config/router.example.json` 复制为仓库根目录的 `router.local.json`。替换两个占位 URL；程序拒绝 `.invalid` 示例地址、含用户名/密码、查询参数或 fragment 的 URL。
 4. 网关应接受 `POST <base_url>/responses`，压缩还可能使用 `/responses/compact`。不是将 Chat Completions 自动转换成 Responses 的代理。
 5. 若需要网关自己的 Bearer key，配置 `api_key_env` 为变量名，并在执行安装的终端准备该变量。不要把密钥写入源文件或提交 Git。网关无鉴权时保持空字符串。
 
-`context_window`、`effective_context_window_percent` 同时用于两个外部模型；GPT 元数据来自当前安装 Codex 的 `debug models --bundled`，并在 provider 的 `model_catalog_url` 中动态读取。默认 1M / 95% 来自源部署修复，其他网关需要重新验证。`tool_search=true` 会同步启用两种外部模型的目录声明和路由转换。
+`context_window`、`effective_context_window_percent` 同时用于两个外部模型；GPT 元数据通过 provider 的 `model_catalog_url` 动态查询官方在线目录，`debug models --bundled` 作为离线后备。默认 1M / 95% 来自源部署修复，其他网关需要重新验证。`tool_search=true` 会同步启用两种外部模型的目录声明和路由转换。
 
 ```sh
 python3.11 manage.py check --settings router.local.json

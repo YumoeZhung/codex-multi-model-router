@@ -99,6 +99,7 @@ class LifecycleTests(unittest.TestCase):
 
     def test_install_configures_provider_scoped_dynamic_catalog(self):
         self.install()
+        self.assertTrue((self.manager.target / "model_catalog.py").is_file())
         installed = tomllib.loads(self.manager.config.read_text())
         provider = installed["model_providers"][m.PROVIDER]
         self.assertEqual(provider["model_catalog_url"],
