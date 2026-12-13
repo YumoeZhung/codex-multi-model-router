@@ -45,6 +45,10 @@ python3.11 manage.py status
 
 **如果本机已经装有旧路由，检查会拒绝覆盖。** 本项目整理过程不修改原来正在运行的服务；旧部署迁移请按 [迁移与恢复](docs/recovery.md)处理。
 
+## 可选的代理节点自动切换
+
+如果 Agent 的上游请求经过 Clash，可用订阅级脚本在订阅刷新后继续按所选策略切换节点。Codex、WorkBuddy、Trae Code 等 Agent 均可按目标机器的配置执行这份指南。该流程可以独立使用，无需安装模型路由器。[给 Agent 的订阅脚本指南](docs/subscription-failover.md)
+
 ## 可选多模型工作流
 
 ```sh
